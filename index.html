@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ChatGPT &amp; LLM Reversible PII Anonymizer</title>
+<meta name="description" content="Mask emails, IBANs, phone numbers, IDs, API keys, and client names into reversible tokens before pasting into ChatGPT or Claude — then unmask the AI reply locally with zero uploads.">
+<style>
+  :root {
+    --bg: #f5f5f4;
+    --card-bg: #ffffff;
+    --text: #1c1c1a;
+    --muted: #6b6b66;
+    --border: #e0e0dc;
+    --accent: #2f6f4f;
+    --accent-hover: #255a3f;
+    --accent-soft: #e6f2ec;
+    --danger: #a3392c;
+    --danger-bg: #f4dcd7;
+    --warn: #9a5b00;
+    --warn-bg: #fdf1de;
+    --mono: "SF Mono", "Menlo", "Consolas", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14181a;
+      --card-bg: #1c2124;
+      --text: #eceeea;
+      --muted: #a6ada8;
+      --border: #2c3335;
+      --accent: #5cb8a3;
+      --accent-hover: #7bc9b6;
+      --accent-soft: #1a2c26;
+      --danger: #e17164;
+      --danger-bg: #3a2020;
+      --warn: #e0a458;
+      --warn-bg: #33291a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 36px 20px 72px; }
+  header { margin-bottom: 22px; }
+  header h1 { font-size: clamp(24px, 4vw, 32px); margin: 0 0 8px; letter-spacing: -0.02em; line-height: 1.18; }
+  header .sub { color: var(--muted); margin: 0; font-size: 14.5px; max-width: 780px; }
+  .card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 20px;
+    margin-bottom: 16px;
+  }
+  .card h2 {
+    font-size: 15.5px;
+    margin: 0 0 12px;
+    letter-spacing: -0.01em;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .badge {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-weight: 600;
+  }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 820px) { .grid2 { grid-template-columns: 1fr; } }
+  .detectors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin-bottom: 14px;
+  }
+  .chk {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .chk input { width: 15px; height: 15px; accent-color: var(--accent); }
+  .custom-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  input[type="text"], select, textarea {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    padding: 9px 11px;
+  }
+  textarea {
+    width: 100%;
+    min-height: 220px;
+    resize: vertical;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  textarea:focus, input:focus, select:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button.btn {
+    padding: 9px 14px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--card-bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.btn:hover:not(:disabled) { border-color: var(--accent); }
+  button.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  button.btn.sm { padding: 6px 10px; font-size: 12.5px; border-radius: 8px; }
+  button.btn.danger { color: var(--danger); border-color: var(--danger-bg); }
+  button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .custom-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-family: var(--mono);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 3px 8px;
+  }
+  .tag button {
+    border: 0;
+    background: transparent;
+    color: var(--danger);
+    cursor: pointer;
+    font-weight: 700;
+    padding: 0 2px;
+  }
+  .map-wrap {
+    max-height: 220px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  table.map-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    font-family: var(--mono);
+  }
+  table.map-table th, table.map-table td {
+    text-align: left;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    word-break: break-all;
+  }
+  table.map-table th {
+    background: var(--bg);
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    position: sticky;
+    top: 0;
+  }
+  .tok { color: var(--accent); font-weight: 700; }
+  .status { margin-top: 10px; font-size: 13px; color: var(--muted); min-height: 20px; }
+  .status.ok { color: var(--accent); font-weight: 500; }
+  .drop-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  label.field-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  details.howto {
+    margin-top: 14px;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+  details.howto summary { cursor: pointer; font-weight: 600; color: var(--text); }
+  details.howto ol { margin: 10px 0 0 18px; padding: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>ChatGPT &amp; LLM Reversible PII Anonymizer</h1>
+    <p class="sub">Replace sensitive emails, IBANs, phone numbers, national IDs, API keys, and client names with structured tokens (<code>[PERSON_1]</code>, <code>[IBAN_1]</code>) locally — paste the safe text into any AI, then unmask the AI reply back on your device.</p>
+  </header>
+
+  <div class="card">
+    <h2>
+      <span>Detection Rules &amp; Custom Terms</span>
+      <span id="tokenCountBadge" class="badge">0 items masked</span>
+    </h2>
+    <div class="detectors" role="group" aria-label="Built-in PII detectors">
+      <label class="chk"><input type="checkbox" id="detEmail" checked> Emails</label>
+      <label class="chk"><input type="checkbox" id="detPhone" checked> Phone numbers</label>
+      <label class="chk"><input type="checkbox" id="detIban" checked> IBAN / Bank accounts</label>
+      <label class="chk"><input type="checkbox" id="detCard" checked> Credit cards (Luhn)</label>
+      <label class="chk"><input type="checkbox" id="detId" checked> SSN / EU VAT / DNI / Tax IDs</label>
+      <label class="chk"><input type="checkbox" id="detSecret" checked> API keys, JWTs &amp; secrets</label>
+      <label class="chk"><input type="checkbox" id="detIp" checked> IP addresses</label>
+      <label class="chk"><input type="checkbox" id="detUrl"> URLs / private domains</label>
+    </div>
+
+    <div class="custom-bar">
+      <label for="customTerm" class="field-label" style="margin-right:2px">Custom name / company:</label>
+      <input id="customTerm" type="text" placeholder="e.g. Sarah Jenkins or Acme GmbH" style="flex:1;min-width:200px">
+      <select id="customLabel" aria-label="Custom token category">
+        <option value="PERSON">PERSON</option>
+        <option value="COMPANY">COMPANY</option>
+        <option value="ADDRESS">ADDRESS</option>
+        <option value="PROJECT">PROJECT</option>
+        <option value="CUSTOM">CUSTOM</option>
+      </select>
+      <button type="button" id="addCustomBtn" class="btn sm primary">+ Add term</button>
+    </div>
+    <div id="customTags" class="custom-tags" aria-label="Custom masked terms"></div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>Step 1 · Mask Sensitive Text Before AI</span>
+      <div class="btn-row">
+        <button type="button" id="sampleBtn" class="btn sm">Load sample email</button>
+        <button type="button" id="loadFileBtn" class="btn sm">Open .txt / .csv / .md</button>
+        <input id="fileInput" type="file" accept=".txt,.md,.csv,.json,.log,.eml,text/plain" hidden>
+        <button type="button" id="clearAllBtn" class="btn sm danger">Clear</button>
+      </div>
+    </h2>
+    <div class="grid2">
+      <div>
+        <div class="drop-bar">
+          <label class="field-label" for="rawInput">Original sensitive text (stays on device)</label>
+        </div>
+        <textarea id="rawInput" placeholder="Paste an email, contract excerpt, CSV snippet, support log, or drop a text file here..."></textarea>
+      </div>
+      <div>
+        <div class="drop-bar">
+          <label class="field-label" for="maskedOutput">Sanitized text (safe to paste into ChatGPT / Claude)</label>
+          <div class="btn-row">
+            <button type="button" id="copyMaskedBtn" class="btn sm primary" disabled>Copy safe text</button>
+            <button type="button" id="downloadMaskedBtn" class="btn sm" disabled>Download .txt</button>
+          </div>
+        </div>
+        <textarea id="maskedOutput" readonly placeholder="Masked text with reversible tokens appears here automatically..."></textarea>
+      </div>
+    </div>
+    <div id="maskStatus" class="status" role="status" aria-live="polite"></div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>Step 2 · Unmask / Re-Hydrate AI Response Locally</span>
+      <div class="btn-row">
+        <button type="button" id="demoAiReplyBtn" class="btn sm" disabled>Test with sample AI reply</button>
+        <button type="button" id="copyRestoredBtn" class="btn sm primary" disabled>Copy restored text</button>
+        <button type="button" id="downloadRestoredBtn" class="btn sm" disabled>Download .txt</button>
+      </div>
+    </h2>
+    <div class="grid2">
+      <div>
+        <div class="drop-bar">
+          <label class="field-label" for="aiReplyInput">Paste AI reply containing tokens (e.g. [PERSON_1], [IBAN_1])</label>
+        </div>
+        <textarea id="aiReplyInput" placeholder="Paste the response from ChatGPT, Claude, or Gemini here to restore real names and numbers locally..."></textarea>
+      </div>
+      <div>
+        <div class="drop-bar">
+          <label class="field-label" for="restoredOutput">Restored output (original values put back locally)</label>
+        </div>
+        <textarea id="restoredOutput" readonly placeholder="Unmasked text appears here automatically..."></textarea>
+      </div>
+    </div>
+    <div id="restoreStatus" class="status" role="status" aria-live="polite"></div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>Local Token Map (In-Memory Only)</span>
+      <div class="btn-row">
+        <button type="button" id="exportMapBtn" class="btn sm" disabled>Export map .json</button>
+        <button type="button" id="importMapBtn" class="btn sm">Import map .json</button>
+        <input id="mapFileInput" type="file" accept=".json,application/json" hidden>
+      </div>
+    </h2>
+    <div class="map-wrap">
+      <table class="map-table" aria-label="Token to original value mapping">
+        <thead>
+          <tr><th style="width:28%">Token</th><th style="width:18%">Category</th><th>Original Value (Local Only)</th></tr>
+        </thead>
+        <tbody id="mapBody">
+          <tr><td colspan="3" style="color:var(--muted)">No sensitive values masked yet.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <details class="howto">
+    <summary>How to use this tool</summary>
+    <ol>
+      <li>Paste confidential text (or open a local `.txt`, `.csv`, `.md`, or `.log` file) and add any specific client or company names in <strong>Custom name / company</strong>.</li>
+      <li>Click <strong>Copy safe text</strong> and paste the tokenized prompt into ChatGPT, Claude, or Gemini.</li>
+      <li>Paste the AI's reply into <strong>Step 2</strong> — every token is automatically swapped back to the original value inside your browser's memory. Close the tab and the mapping vanishes.</li>
+    </ol>
+  </details>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const state = {
+    customTerms: [], // { term, label }
+    tokenToOriginal: new Map(), // "[EMAIL_1]" -> "a@b.com"
+    originalToToken: new Map(), // normalized key -> "[EMAIL_1]"
+    tokenCategory: new Map(),   // "[EMAIL_1]" -> "EMAIL"
+    counters: {}
+  };
+
+  const el = {
+    detEmail: document.getElementById("detEmail"),
+    detPhone: document.getElementById("detPhone"),
+    detIban: document.getElementById("detIban"),
+    detCard: document.getElementById("detCard"),
+    detId: document.getElementById("detId"),
+    detSecret: document.getElementById("detSecret"),
+    detIp: document.getElementById("detIp"),
+    detUrl: document.getElementById("detUrl"),
+    customTerm: document.getElementById("customTerm"),
+    customLabel: document.getElementById("customLabel"),
+    addCustomBtn: document.getElementById("addCustomBtn"),
+    customTags: document.getElementById("customTags"),
+    sampleBtn: document.getElementById("sampleBtn"),
+    loadFileBtn: document.getElementById("loadFileBtn"),
+    fileInput: document.getElementById("fileInput"),
+    clearAllBtn: document.getElementById("clearAllBtn"),
+    rawInput: document.getElementById("rawInput"),
+    maskedOutput: document.getElementById("maskedOutput"),
+    copyMaskedBtn: document.getElementById("copyMaskedBtn"),
+    downloadMaskedBtn: document.getElementById("downloadMaskedBtn"),
+    maskStatus: document.getElementById("maskStatus"),
+    demoAiReplyBtn: document.getElementById("demoAiReplyBtn"),
+    aiReplyInput: document.getElementById("aiReplyInput"),
+    restoredOutput: document.getElementById("restoredOutput"),
+    copyRestoredBtn: document.getElementById("copyRestoredBtn"),
+    downloadRestoredBtn: document.getElementById("downloadRestoredBtn"),
+    restoreStatus: document.getElementById("restoreStatus"),
+    tokenCountBadge: document.getElementById("tokenCountBadge"),
+    mapBody: document.getElementById("mapBody"),
+    exportMapBtn: document.getElementById("exportMapBtn"),
+    importMapBtn: document.getElementById("importMapBtn"),
+    mapFileInput: document.getElementById("mapFileInput")
+  };
+
+  function luhnValid(digits) {
+    if (digits.length < 13 || digits.length > 19) return false;
+    let sum = 0;
+    let dbl = false;
+    for (let i = digits.length - 1; i >= 0; i--) {
+      let n = digits.charCodeAt(i) - 48;
+      if (n < 0 || n > 9) return false;
+      if (dbl) { n *= 2; if (n > 9) n -= 9; }
+      sum += n;
+      dbl = !dbl;
+    }
+    return sum % 10 === 0;
+  }
+
+  function escapeRegex(s) {
+    return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function resetMap() {
+    state.tokenToOriginal.clear();
+    state.originalToToken.clear();
+    state.tokenCategory.clear();
+    state.counters = {};
+  }
+
+  function getOrCreateToken(rawValue, category, caseInsensitive) {
+    const key = category + "::" + (caseInsensitive ? rawValue.toLowerCase() : rawValue);
+    if (state.originalToToken.has(key)) {
+      return state.originalToToken.get(key);
+    }
+    state.counters[category] = (state.counters[category] || 0) + 1;
+    const token = "[" + category + "_" + state.counters[category] + "]";
+    state.originalToToken.set(key, token);
+    state.tokenToOriginal.set(token, rawValue);
+    state.tokenCategory.set(token, category);
+    return token;
+  }
+
+  function runMask() {
+    const src = el.rawInput.value;
+    resetMap();
+    if (!src) {
+      el.maskedOutput.value = "";
+      updateUI(0);
+      runUnmask();
+      return;
+    }
+
+    let out = src;
+
+    // 1. Custom user terms first (longest first so substrings don't shadow longer names)
+    const sortedCustom = [...state.customTerms].sort((a, b) => b.term.length - a.term.length);
+    for (const item of sortedCustom) {
+      if (!item.term.trim()) continue;
+      const re = new RegExp("\\b" + escapeRegex(item.term.trim()) + "\\b", "gi");
+      out = out.replace(re, (m) => getOrCreateToken(m, item.label, true));
+    }
+
+    // 2. API keys / JWTs / Bearer tokens / AWS keys
+    if (el.detSecret.checked) {
+      out = out.replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}\b/g, (m) => getOrCreateToken(m, "SECRET", false));
+      out = out.replace(/\b(?:sk-(?:proj-|live-|test-)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{12,}|AIza[0-9A-Za-z_-]{30,})\b/g, (m) => getOrCreateToken(m, "SECRET", false));
+    }
+
+    // 3. Emails
+    if (el.detEmail.checked) {
+      out = out.replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, (m) => getOrCreateToken(m, "EMAIL", true));
+    }
+
+    // 4. IBAN (EU/international format: 2 letters + 2 check digits + 11–30 alphanumerics with optional spaces)
+    if (el.detIban.checked) {
+      out = out.replace(/\b[A-Z]{2}\d{2}(?:[ -]?[A-Z0-9]{4}){2,7}(?:[ -]?[A-Z0-9]{1,4})?\b/g, (m) => {
+        const compact = m.replace(/[ -]/g, "");
+        if (compact.length < 15 || compact.length > 34) return m;
+        return getOrCreateToken(m, "IBAN", true);
+      });
+    }
+
+    // 5. Credit/debit cards (validated with Luhn)
+    if (el.detCard.checked) {
+      out = out.replace(/\b(?:\d[ -]?){13,19}\b/g, (m) => {
+        const digits = m.replace(/\D/g, "");
+        if (!luhnValid(digits)) return m;
+        return getOrCreateToken(m.trim(), "CARD", false);
+      });
+    }
+
+    // 6. Tax / National IDs: US SSN, EU VAT (e.g. ESB12345678, NL123456789B01, DE123456789), Spanish DNI/NIE
+    if (el.detId.checked) {
+      out = out.replace(/\b\d{3}-\d{2}-\d{4}\b/g, (m) => getOrCreateToken(m, "ID", false));
+      out = out.replace(/\b(?:ES[A-Z0-9]\d{7}[A-Z0-9]|NL\d{9}B\d{2}|DE\d{9}|FR[A-Z0-9]{2}\d{9}|GB\d{9}|[XYZ]\d{7}[A-Z]|\d{8}[A-Z])\b/g, (m) => getOrCreateToken(m, "ID", false));
+    }
+
+    // 7. IPv4 addresses
+    if (el.detIp.checked) {
+      out = out.replace(/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g, (m) => getOrCreateToken(m, "IP", false));
+    }
+
+    // 8. Phone numbers (international or standard formatted phones, avoiding short numbers/dates)
+    if (el.detPhone.checked) {
+      out = out.replace(/(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?|\b\d{2,4}[\s.-])\d{3,4}[\s.-]\d{3,4}\b/g, (m) => {
+        const digits = m.replace(/\D/g, "");
+        if (digits.length < 8 || digits.length > 15) return m;
+        // avoid ISO dates like 2026-12-19
+        if (/^\d{4}-\d{2}-\d{2}$/.test(m.trim())) return m;
+        return getOrCreateToken(m.trim(), "PHONE", false);
+      });
+    }
+
+    // 9. URLs (opt-in)
+    if (el.detUrl.checked) {
+      out = out.replace(/\bhttps?:\/\/[^\s<>()"']+/gi, (m) => getOrCreateToken(m, "URL", false));
+    }
+
+    el.maskedOutput.value = out;
+    updateUI(state.tokenToOriginal.size);
+    runUnmask();
+  }
+
+  function runUnmask() {
+    const reply = el.aiReplyInput.value;
+    if (!reply) {
+      el.restoredOutput.value = "";
+      el.copyRestoredBtn.disabled = true;
+      el.downloadRestoredBtn.disabled = true;
+      el.restoreStatus.textContent = "";
+      return;
+    }
+    let replaced = 0;
+    const restored = reply.replace(/\[[A-Z]+_\d+\]/g, (tok) => {
+      if (state.tokenToOriginal.has(tok)) {
+        replaced++;
+        return state.tokenToOriginal.get(tok);
+      }
+      return tok;
+    });
+    el.restoredOutput.value = restored;
+    el.copyRestoredBtn.disabled = !restored;
+    el.downloadRestoredBtn.disabled = !restored;
+    el.restoreStatus.textContent = replaced > 0
+      ? "Restored " + replaced + " token" + (replaced === 1 ? "" : "s") + " locally in your browser."
+      : "No matching tokens from the current map found in this reply.";
+    el.restoreStatus.className = replaced > 0 ? "status ok" : "status";
+  }
+
+  function updateUI(count) {
+    el.tokenCountBadge.textContent = count + (count === 1 ? " item masked" : " items masked");
+    const hasOut = Boolean(el.maskedOutput.value);
+    el.copyMaskedBtn.disabled = !hasOut;
+    el.downloadMaskedBtn.disabled = !hasOut;
+    el.demoAiReplyBtn.disabled = count === 0;
+    el.exportMapBtn.disabled = count === 0;
+
+    if (count > 0) {
+      el.maskStatus.textContent = "Masked " + count + " unique sensitive item" + (count === 1 ? "" : "s") + " locally. Nothing sent over the network.";
+      el.maskStatus.className = "status ok";
+    } else if (el.rawInput.value.trim()) {
+      el.maskStatus.textContent = "No matching patterns detected — add specific names or companies above if needed.";
+      el.maskStatus.className = "status";
+    } else {
+      el.maskStatus.textContent = "";
+    }
+
+    el.mapBody.innerHTML = "";
+    if (count === 0) {
+      el.mapBody.innerHTML = '<tr><td colspan="3" style="color:var(--muted)">No sensitive values masked yet.</td></tr>';
+      return;
+    }
+    for (const [tok, orig] of state.tokenToOriginal.entries()) {
+      const tr = document.createElement("tr");
+      const td1 = document.createElement("td");
+      td1.className = "tok";
+      td1.textContent = tok;
+      const td2 = document.createElement("td");
+      td2.textContent = state.tokenCategory.get(tok) || "";
+      const td3 = document.createElement("td");
+      td3.textContent = orig;
+      tr.appendChild(td1);
+      tr.appendChild(td2);
+      tr.appendChild(td3);
+      el.mapBody.appendChild(tr);
+    }
+  }
+
+  function renderCustomTags() {
+    el.customTags.innerHTML = "";
+    state.customTerms.forEach((item, idx) => {
+      const span = document.createElement("span");
+      span.className = "tag";
+      const txt = document.createElement("span");
+      txt.textContent = item.label + ": " + item.term;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.setAttribute("aria-label", "Remove " + item.term);
+      btn.textContent = "×";
+      btn.addEventListener("click", () => {
+        state.customTerms.splice(idx, 1);
+        renderCustomTags();
+        runMask();
+      });
+      span.appendChild(txt);
+      span.appendChild(btn);
+      el.customTags.appendChild(span);
+    });
+  }
+
+  function addCustomTerm() {
+    const term = el.customTerm.value.trim();
+    if (!term) return;
+    const label = el.customLabel.value;
+    if (!state.customTerms.some((x) => x.term.toLowerCase() === term.toLowerCase())) {
+      state.customTerms.push({ term, label });
+    }
+    el.customTerm.value = "";
+    renderCustomTags();
+    runMask();
+  }
+
+  function copyText(text, statusEl, label) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => {
+        statusEl.textContent = "Copied " + label + " to clipboard.";
+        statusEl.className = "status ok";
+      }).catch(() => fallbackCopy(text, statusEl, label));
+    } else {
+      fallbackCopy(text, statusEl, label);
+    }
+  }
+  function fallbackCopy(text, statusEl, label) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+    statusEl.textContent = "Copied " + label + " to clipboard.";
+    statusEl.className = "status ok";
+  }
+
+  function downloadText(text, filename, mime) {
+    const blob = new Blob([text], { type: mime || "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // Events
+  [el.detEmail, el.detPhone, el.detIban, el.detCard, el.detId, el.detSecret, el.detIp, el.detUrl].forEach((c) => c.addEventListener("change", runMask));
+  el.rawInput.addEventListener("input", runMask);
+  el.aiReplyInput.addEventListener("input", runUnmask);
+  el.addCustomBtn.addEventListener("click", addCustomTerm);
+  el.customTerm.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addCustomTerm(); } });
+
+  el.sampleBtn.addEventListener("click", () => {
+    state.customTerms = [
+      { term: "Sarah Jenkins", label: "PERSON" },
+      { term: "Northwind Logistics GmbH", label: "COMPANY" }
+    ];
+    renderCustomTags();
+    el.rawInput.value =
+      "Subject: Q4 Settlement for Northwind Logistics GmbH\n\n" +
+      "Hi Sarah Jenkins,\n\n" +
+      "Please wire the balance to IBAN DE89 3704 0044 0532 0130 00 (VAT DE123456789) and confirm via sarah.jenkins@northwind.example or +34 612 345 678.\n" +
+      "Backup contact SSN: 123-45-6789. Internal staging host: 10.24.8.19.\n" +
+      "Do NOT share our API token sk-live-9a8b7c6d5e4f3a2b1c0d9e8f in the summary.";
+    runMask();
+  });
+
+  el.demoAiReplyBtn.addEventListener("click", () => {
+    const tokens = [...state.tokenToOriginal.keys()];
+    const p = tokens.find((t) => t.startsWith("[PERSON_")) || tokens[0];
+    const c = tokens.find((t) => t.startsWith("[COMPANY_")) || tokens[0];
+    const iban = tokens.find((t) => t.startsWith("[IBAN_")) || tokens[0];
+    const email = tokens.find((t) => t.startsWith("[EMAIL_")) || tokens[0];
+    el.aiReplyInput.value =
+      "Dear " + p + ",\n\n" +
+      "Thank you for sending the Q4 settlement instructions for " + c + ". " +
+      "We have scheduled the transfer to " + iban + " and will send the payment confirmation to " + email + " once processed.\n\n" +
+      "Best regards,\nFinance Team";
+    runUnmask();
+  });
+
+  el.loadFileBtn.addEventListener("click", () => el.fileInput.click());
+  el.fileInput.addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      el.rawInput.value = String(reader.result || "");
+      runMask();
+    };
+    reader.readAsText(f);
+  });
+
+  el.clearAllBtn.addEventListener("click", () => {
+    el.rawInput.value = "";
+    el.aiReplyInput.value = "";
+    state.customTerms = [];
+    renderCustomTags();
+    runMask();
+  });
+
+  el.copyMaskedBtn.addEventListener("click", () => copyText(el.maskedOutput.value, el.maskStatus, "sanitized text"));
+  el.downloadMaskedBtn.addEventListener("click", () => downloadText(el.maskedOutput.value, "sanitized-prompt.txt"));
+  el.copyRestoredBtn.addEventListener("click", () => copyText(el.restoredOutput.value, el.restoreStatus, "restored text"));
+  el.downloadRestoredBtn.addEventListener("click", () => downloadText(el.restoredOutput.value, "restored-response.txt"));
+
+  el.exportMapBtn.addEventListener("click", () => {
+    const payload = {
+      customTerms: state.customTerms,
+      map: Object.fromEntries(state.tokenToOriginal.entries()),
+      categories: Object.fromEntries(state.tokenCategory.entries())
+    };
+    downloadText(JSON.stringify(payload, null, 2), "pii-token-map-local-only.json", "application/json");
+  });
+
+  el.importMapBtn.addEventListener("click", () => el.mapFileInput.click());
+  el.mapFileInput.addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || "{}"));
+        resetMap();
+        if (Array.isArray(parsed.customTerms)) {
+          state.customTerms = parsed.customTerms;
+          renderCustomTags();
+        }
+        if (parsed.map && typeof parsed.map === "object") {
+          for (const [tok, orig] of Object.entries(parsed.map)) {
+            state.tokenToOriginal.set(tok, String(orig));
+            const cat = (parsed.categories && parsed.categories[tok]) || tok.replace(/^\[([A-Z]+)_\d+\]$/, "$1");
+            state.tokenCategory.set(tok, cat);
+          }
+        }
+        updateUI(state.tokenToOriginal.size);
+        runUnmask();
+        el.restoreStatus.textContent = "Imported " + state.tokenToOriginal.size + " local token mappings.";
+        el.restoreStatus.className = "status ok";
+      } catch (err) {
+        el.restoreStatus.textContent = "Could not parse JSON token map.";
+        el.restoreStatus.className = "status";
+      }
+    };
+    reader.readAsText(f);
+  });
+})();
+</script>
+</body>
+</html>
